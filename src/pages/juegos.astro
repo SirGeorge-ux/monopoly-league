@@ -1,0 +1,161 @@
+---
+// src/pages/juegos.astro
+export const prerender = false;
+import { db, GameType } from "astro:db";
+import Layout from "../layouts/Layout.astro";
+
+const juegos = await db.select().from(GameType);
+---
+
+<Layout title="Biblioteca de Juegos">
+  <h1
+    class="text-4xl font-bold mb-8 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500">
+    📚 Biblioteca de Juegos
+  </h1>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    {
+      juegos.map((juego) => (
+        <article
+          class="game-card bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-lg hover:bg-slate-750 hover:scale-105 transition-all duration-300 cursor-pointer group relative overflow-hidden"
+          data-name={juego.name}
+          data-points={juego.points}
+          data-desc={juego.description || "Sin información disponible."}>
+          <div class="absolute top-2 right-2 text-xs text-slate-500 group-hover:text-blue-400 transition-colors">
+            ℹ️ Info
+          </div>
+
+          <div class="flex justify-between items-center mb-4">
+            <h2 class="font-bold text-xl text-slate-100 group-hover:text-white truncate">
+              {juego.name}
+            </h2>
+          </div>
+
+          <div class="flex justify-between items-end">
+            <span class="bg-slate-900 text-yellow-400 px-3 py-1 rounded-full font-mono font-bold text-sm border border-slate-700">
+              {juego.points} pts
+            </span>
+            <span class="text-slate-400 text-xs italic">
+              Ver reglas y detalles
+            </span>
+          </div>
+        </article>
+      ))
+    }
+  </div>
+
+  <div
+    id="modal-overlay"
+    class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 transition-opacity duration-300 opacity-0">
+    <div
+      id="modal-content"
+      class="bg-slate-900 border border-slate-600 w-full max-w-2xl rounded-2xl shadow-2xl transform scale-95 transition-transform duration-300 flex flex-col max-h-[85vh]">
+      <div
+        class="bg-slate-800 p-6 rounded-t-2xl border-b border-slate-700 flex justify-between items-center shrink-0">
+        <h3
+          id="modal-title"
+          class="text-2xl font-bold text-white">
+          Título
+        </h3>
+        <button
+          id="btn-close"
+          class="text-slate-400 hover:text-white hover:bg-red-500/20 rounded-full p-2 transition-colors">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="h-6 w-6"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M6 18L18 6M6 6l12 12"
+            ></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-8 overflow-y-auto">
+        <div class="bg-slate-800/50 p-6 rounded-lg border border-slate-700/50">
+          <h4
+            class="text-yellow-500 text-sm font-bold uppercase tracking-wider mb-4">
+            📖 Descripción y Reglas
+          </h4>
+          <p
+            id="modal-desc"
+            class="text-slate-300 leading-relaxed whitespace-pre-line text-lg">
+            Cargando...
+          </p>
+        </div>
+      </div>
+
+      <div
+        class="p-4 border-t border-slate-700 bg-slate-800/50 rounded-b-2xl text-center shrink-0">
+        <span class="text-slate-500 text-xs"
+          >Sistema de juego Monopoly League</span
+        >
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  // ELEMENTOS
+  const cards = document.querySelectorAll(".game-card");
+  const overlay = document.getElementById("modal-overlay");
+  const content = document.getElementById("modal-content");
+  const btnClose = document.getElementById("btn-close");
+  const modalTitle = document.getElementById("modal-title");
+  const modalDesc = document.getElementById("modal-desc");
+
+  // LÓGICA
+  function openModal(card: HTMLElement) {
+    // Si dataset.name es undefined, usará "Sin Título"
+    if (modalTitle) {
+      modalTitle.textContent = card.dataset.name || "Sin Título";
+    }
+
+    // Si dataset.desc es undefined, usará un texto vacío ""
+    if (modalDesc) {
+      modalDesc.textContent = card.dataset.desc || "";
+    }
+
+    // El resto sigue igual...
+    if (overlay) {
+      overlay.classList.remove("hidden");
+      setTimeout(() => {
+        overlay.classList.remove("opacity-0");
+        content?.classList.remove("scale-95");
+        content?.classList.add("scale-100");
+      }, 10);
+    }
+  }
+
+  function closeModal() {
+    if (overlay) {
+      overlay.classList.add("opacity-0");
+      content?.classList.remove("scale-100");
+      content?.classList.add("scale-95");
+      setTimeout(() => {
+        overlay.classList.add("hidden");
+      }, 300);
+    }
+  }
+
+  // EVENTOS
+  cards.forEach((card) => {
+    // Le decimos: "Trata esto como un HTMLElement, confía en mí"
+    card.addEventListener("click", () => openModal(card as HTMLElement));
+  });
+
+  btnClose?.addEventListener("click", closeModal);
+
+  overlay?.addEventListener("click", (e) => {
+    if (e.target === overlay) closeModal();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeModal();
+  });
+</script>

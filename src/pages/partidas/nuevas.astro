@@ -1,0 +1,204 @@
+---
+// src/pages/partida/nueva.astro
+export const prerender = false;
+
+import { db, GameType, User } from "astro:db";
+import Layout from "../../layouts/Layout.astro";
+
+// 1. Consultamos los datos necesarios para el formulario
+const juegos = await db.select().from(GameType);
+const usuarios = await db.select().from(User);
+
+// (Aquí pondremos la lógica para guardar los datos más adelante)
+---
+
+<Layout title="Nueva Partida">
+  <div class="max-w-2xl mx-auto">
+    <h1 class="text-3xl font-bold mb-8 text-yellow-400">
+      📝 Registrar Nueva Partida
+    </h1>
+    <div
+      id="timer-panel"
+      class="hidden text-center bg-slate-800 p-10 rounded-xl border border-yellow-500 shadow-[0_0_20px_rgba(234,179,8,0.3)] mb-8">
+      <h2 class="text-slate-400 text-xl mb-2">PARTIDA EN CURSO ⏳</h2>
+
+      <div
+        id="chrono-display"
+        class="text-6xl font-mono font-bold text-white mb-6 tracking-widest">
+        00:00:00
+      </div>
+
+      <button
+        id="btn-finish"
+        class="bg-red-600 hover:bg-red-500 text-white font-bold py-3 px-8 rounded-lg transition-colors">
+        TERMINAR PARTIDA 🏁
+      </button>
+    </div>
+    <form
+      method="POST"
+      class="bg-slate-800 p-8 rounded-xl border border-slate-700 shadow-2xl space-y-6">
+      <div>
+        <label class="block text-slate-300 font-bold mb-2"
+          >Juego Seleccionado</label
+        >
+        <select
+          name="game_id"
+          class="w-full bg-slate-900 border border-slate-600 rounded p-3 text-white focus:ring-2 focus:ring-yellow-500 outline-none">
+          {
+            juegos.map((juego) => (
+              <option value={juego.id}>
+                {juego.name} ({juego.points} pts)
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-slate-300 font-bold mb-2">
+          Selecciona los Jugadores
+        </label>
+        <button
+          type="button"
+          id="btn-toggle"
+          class="mb-4 bg-slate-700 text-yellow-400 px-3 py-1 rounded text-sm hover:bg-slate-600 transition">
+          Seleccionar / Deseleccionar Todos
+        </button>
+        <div class="grid grid-cols-2 gap-3">
+          {
+            usuarios.map((usuario) => (
+              <label class="flex items-center space-x-3 bg-slate-900 p-3 rounded border border-slate-700 cursor-pointer hover:bg-slate-700 transition">
+                <input
+                  type="checkbox"
+                  name="players"
+                  value={usuario.id}
+                  class="w-5 h-5 text-yellow-500 rounded focus:ring-yellow-500 bg-slate-800 border-slate-600"
+                />
+                <span class="text-slate-200 font-medium">{usuario.alias}</span>
+              </label>
+            ))
+          }
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        id="GoGame"
+        class="w-full bg-gradient-to-r from-yellow-500 to-orange-600 text-white font-bold py-4 rounded-lg hover:scale-[1.02] transition-transform shadow-lg mt-4">
+        COMENZAR PARTIDA ⚔️
+      </button>
+    </form>
+  </div>
+</Layout>
+
+<script>
+  /////////////////////////////////////// SELECCIONAR / DESELECCIONAR TODOS LOS CHECKBOXES ///////////////////////////////////////
+  // 1. Buscamos el botón
+  // El '?' después de getElementById es un truco, pero mejor usamos una validación real abajo.
+  const boton = document.getElementById("btn-toggle");
+
+  // 2. Buscamos los checkboxes
+  const checkboxes = document.querySelectorAll('input[name="players"]');
+
+  // ESTADO MAESTRO
+  let estanTodosMarcados = false;
+
+  // SOLUCIÓN ERROR 1 (Null Check):
+  // Solo ejecutamos el código SI el botón existe.
+  // Esto quita el error de "possibly null".
+  if (boton) {
+    boton.addEventListener("click", () => {
+      estanTodosMarcados = !estanTodosMarcados;
+
+      checkboxes.forEach((checkbox) => {
+        // SOLUCIÓN ERROR 2 (Type Assertion):
+        // Le decimos a TypeScript: "Confía en mí, esto es un HTMLInputElement".
+        // Al poner 'as HTMLInputElement', habilitamos la propiedad .checked
+        (checkbox as HTMLInputElement).checked = estanTodosMarcados;
+      });
+
+      // Lógica visual del botón
+      if (estanTodosMarcados) {
+        boton.textContent = "Deseleccionar Todos";
+        boton.classList.replace("text-yellow-400", "text-slate-400");
+      } else {
+        boton.textContent = "Seleccionar Todos";
+        boton.classList.replace("text-slate-400", "text-yellow-400");
+      }
+    });
+  }
+  ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+  /////////////////////////////////////// CRONOMETRO DE TIEMPO ///////////////////////////////////////
+  // 1. Elementos del DOM
+  const botonComenzar = document.getElementById("GoGame");
+  const formulario = document.querySelector("form"); // Tu formulario actual
+  const panelCronometro = document.getElementById("timer-panel");
+  const displayTiempo = document.getElementById("chrono-display");
+  const botonTerminar = document.getElementById("btn-finish");
+
+  // Variables de control
+  let intervalo: ReturnType<typeof setInterval>; // Para poder parar el reloj luego
+  let fechaInicio: number; // Aquí guardaremos el timestamp (ms) de cuando empezó
+
+  // 2. FUNCIÓN PARA FORMATEAR EL TIEMPO (De milisegundos a HH:MM:SS)
+  function formatearTiempo(milisegundos: number) {
+    // Calculamos horas, minutos y segundos totales
+    const totalSegundos = Math.floor(milisegundos / 1000);
+    const horas = Math.floor(totalSegundos / 3600);
+    const minutos = Math.floor((totalSegundos % 3600) / 60);
+    const segundos = totalSegundos % 60;
+
+    // Añadimos un '0' delante si es menor de 10 (ej: 09:05:03)
+    const h = horas.toString().padStart(2, "0");
+    const m = minutos.toString().padStart(2, "0");
+    const s = segundos.toString().padStart(2, "0");
+
+    return `${h}:${m}:${s}`;
+  }
+
+  // 3. EVENTO: COMENZAR PARTIDA
+  if (botonComenzar) {
+    botonComenzar.addEventListener("click", (event) => {
+      event.preventDefault(); // 1. Evitamos que se recargue la página
+
+      // 2. Ocultamos el formulario y mostramos el cronómetro
+      // Nota: Asumo que quieres ocultar el formulario para que se centren en el juego
+      if (formulario) formulario.classList.add("hidden");
+      if (panelCronometro) panelCronometro.classList.remove("hidden");
+
+      // 3. Guardamos la hora EXACTA de inicio
+      fechaInicio = Date.now();
+
+      // 4. Arrancamos el bucle que actualiza la pantalla cada segundo (1000 ms)
+      intervalo = setInterval(() => {
+        const ahora = Date.now();
+        const diferencia = ahora - fechaInicio;
+
+        // Pintamos el tiempo formateado
+        if (displayTiempo) {
+          displayTiempo.textContent = formatearTiempo(diferencia);
+        }
+      }, 1000);
+
+      console.log(
+        "⏱️ Partida iniciada a las: ",
+        new Date(fechaInicio).toLocaleTimeString(),
+      );
+    });
+  }
+
+  // 4. EVENTO: TERMINAR PARTIDA (Para probar que para)
+  if (botonTerminar) {
+    botonTerminar.addEventListener("click", () => {
+      clearInterval(intervalo); // Detiene el reloj
+
+      // Otra verificación de seguridad para leer el texto final
+      if (displayTiempo) {
+        alert("Partida terminada. Tiempo final: " + displayTiempo.textContent);
+      }
+
+      // AQUÍ MÁS ADELANTE ENVIAREMOS LOS DATOS A LA BASE DE DATOS
+      // formulario.submit(); // Descomentaríamos esto en el futuro
+    });
+  }
+</script>
